@@ -178,6 +178,15 @@ Typical results for Suno files:
 4. **Filter Length Issues**: Fixed filter order calculations to prevent processing failures
 5. **AI Detection Bypass**: Enhanced pattern disruption techniques for better evasion
 
+### Output Quality (same quality as input)
+- Audio is decoded once (`read_audio`), processed in float64 and encoded once (`write_audio`). Do not add `sf.write`/`librosa.load` round trips between stages.
+- `write_audio` keeps the input's sample rate, channels, container and bit depth (MP3: same bitrate). Do not call `sf.write` without `subtype`: the default is 16-bit.
+- Stages must not normalise the level. `write_audio` reduces the level only if the result would clip.
+- Timing variation uses `smooth_time_warp` with one seed for all channels. Do not time-stretch short segments.
+- STFT sizes follow the sample rate (`scaled_n_fft`).
+- The cut in each detected watermark band is set by `band_attenuation_db`: gentle 1.5 dB, moderate 3 dB, aggressive 6 dB, extreme 9 dB.
+- `python test_quality_preservation.py` checks all of this. Run it after any change to the processing or I/O code.
+
 ### Audio Processing Improvements
 - Fallback mechanisms to preserve original audio if processing fails
 - Conservative filtering strengths to maintain audio quality
