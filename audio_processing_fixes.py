@@ -201,7 +201,13 @@ class AudioProcessingFixes:
         # Ensure reasonable filter bandwidth
         bandwidth = high_norm - low_norm
         if bandwidth < 0.01:  # Less than 1% bandwidth
-            logger.warning(f"Filter bandwidth too narrow: {bandwidth:.3f}")
+            # Expected for low bands (for example 50-200 Hz): a stable
+            # band-stop filter is not possible there, so the band stays
+            # unchanged. This is not an error.
+            logger.info(
+                f"Band {low_freq:.0f}-{high_freq:.0f} Hz left unchanged: "
+                f"too narrow for a stable filter at {sr} Hz"
+            )
             return None, None
         
         try:
