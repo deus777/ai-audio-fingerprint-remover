@@ -264,6 +264,26 @@ def test_time_warp_and_saturation_are_clean():
     assert distortion < -60, f"saturation distortion too high: {distortion:.1f} dB"
 
 
+def test_no_pitch_drift_by_default():
+    """Without --timing-drift, stages 3 and 4 must be a null-test match."""
+    sr = 48000
+    audio = np.ascontiguousarray(np.atleast_2d(music_like(sr, 10.0, 2).T))
+
+    def residual(drift):
+        config = remover.ProcessingConfig.get_profile("moderate")
+        config.enable_timing_drift = drift
+        detector = remover.AudioFingerprint(config=config)
+        out, _ = remover.normalize_ai_patterns_array(audio, sr, detector)
+        out = remover.apply_timing_variations_array(out, sr, config)
+        return db(rms(out - audio)) - db(rms(audio))
+
+    assert not remover.ProcessingConfig.get_profile("moderate").enable_timing_drift
+    off, on = residual(False), residual(True)
+    print(f"stages 3+4 residual: drift off {off:.1f} dB, drift on {on:.1f} dB")
+    assert off < -50, f"default processing changes the audio too much: {off:.1f} dB"
+    assert on > off + 10, "the timing drift switch has no effect"
+
+
 if __name__ == "__main__":
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

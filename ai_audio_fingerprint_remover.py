@@ -554,6 +554,9 @@ class ProcessingConfig:
     enable_watermark_removal: bool = True
     enable_pattern_normalization: bool = True
     enable_timing_variations: bool = True
+    # Timing drift changes the pitch slightly (up to timing_variation_range).
+    # It is the largest change to the audio, so it is off unless requested.
+    enable_timing_drift: bool = False
     enable_harmonic_adjustments: bool = True
 
     @classmethod
@@ -1571,7 +1574,7 @@ def apply_pattern_normalization(audio: np.ndarray, sr: int,
     has_timing_issues = any(issue['type'] in ['mechanical_timing', 'quantized_timing'] 
                            for issue in timing_issues)
     
-    if has_timing_issues:
+    if has_timing_issues and config.enable_timing_drift:
         # One smooth, continuous timing drift. The earlier method stretched
         # 100 ms segments independently and overlap-added them, which smeared
         # transients and caused comb filtering at every segment boundary.
@@ -1618,7 +1621,8 @@ def apply_pattern_normalization(audio: np.ndarray, sr: int,
 
 
 def process_audio(input_path: str, output_path: Optional[str] = None, 
-                 aggressive: bool = False, level: str = None) -> Tuple[str, ProcessingStats]:
+                 aggressive: bool = False, level: str = None,
+                 timing_drift: bool = False) -> Tuple[str, ProcessingStats]:
     """
     Process an audio file to remove all AI fingerprinting.
     
@@ -1648,6 +1652,7 @@ def process_audio(input_path: str, output_path: Optional[str] = None,
         level = "aggressive" if aggressive else "moderate"
     
     config = ProcessingConfig.get_profile(level)
+    config.enable_timing_drift = bool(timing_drift)
     stats = ProcessingStats()
     stats.processing_level = level
     detector = AudioFingerprint(config=config)
@@ -1813,7 +1818,8 @@ def add_timing_variations(audio: np.ndarray, sr: int, config: ProcessingConfig,
     
     # Use quality enhancer for natural variations
     result = AudioQualityEnhancer.add_natural_variations(
-        audio, sr, variation_amount=config.timing_variation_range, seed=seed
+        audio, sr, variation_amount=config.timing_variation_range, seed=seed,
+        drift_amount=config.timing_variation_range if config.enable_timing_drift else 0.0
     )
     
     # Add harmonic enhancement for more natural sound
@@ -1858,7 +1864,8 @@ def apply_timing_variations_array(y: np.ndarray, sr: int, config: ProcessingConf
 
 
 def process_directory(input_dir: str, output_dir: Optional[str] = None,
-                     aggressive: bool = False, level: str = None) -> Tuple[List[str], ProcessingStats]:
+                     aggressive: bool = False, level: str = None,
+                     timing_drift: bool = False) -> Tuple[List[str], ProcessingStats]:
     """Process all audio files in a directory to remove AI fingerprinting."""
     processed_files = []
     stats = ProcessingStats()
@@ -1891,7 +1898,7 @@ def process_directory(input_dir: str, output_dir: Optional[str] = None,
                 
                 # Process the file
                 try:
-                    result, file_stats = process_audio(input_path, output_path, aggressive, level)
+                    result, file_stats = process_audio(input_path, output_path, aggressive, level, timing_drift)
                     processed_files.append(result)
                     
                     # Accumulate statistics
@@ -2070,6 +2077,9 @@ def main():
     intensity_group.add_argument("--aggressive", action="store_true", 
                                 help="Use aggressive mode (equivalent to --level aggressive)")
     
+    parser.add_argument("--timing-drift", action="store_true",
+                        help="Add a slow timing drift. This changes the pitch slightly "
+                             "(0.1%% to 0.8%%, by level) and is off by default.")
     parser.add_argument("--verify", action="store_true", 
                       help="Verify results by comparing with original")
     parser.add_argument("--report", action="store_true", 
@@ -2102,7 +2112,7 @@ def main():
             before_metadata = display_metadata(args.input)
         
         print(f"\nProcessing {args.input}...")
-        result, stats = process_audio(args.input, args.output, args.aggressive, args.level)
+        result, stats = process_audio(args.input, args.output, args.aggressive, args.level, args.timing_drift)
         
         print(f"\nResults:")
         print(f"  Processing level: {stats.processing_level}")
@@ -2145,7 +2155,7 @@ def main():
             return 1
         
         print(f"\nProcessing all audio files in {args.directory}...")
-        processed, stats = process_directory(args.directory, args.output, args.aggressive, args.level)
+        processed, stats = process_directory(args.directory, args.output, args.aggressive, args.level, args.timing_drift)
         
         print(f"\nResults:")
         print(f"  Processing level: {stats.processing_level}")

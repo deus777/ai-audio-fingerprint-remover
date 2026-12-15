@@ -688,7 +688,8 @@ class AudioQualityEnhancer:
     @staticmethod
     def add_natural_variations(audio: np.ndarray, sr: int,
                              variation_amount: float = 0.001,
-                             seed: Optional[int] = None) -> np.ndarray:
+                             seed: Optional[int] = None,
+                             drift_amount: Optional[float] = None) -> np.ndarray:
         """
         Add subtle natural variations to combat AI detection.
         
@@ -698,6 +699,8 @@ class AudioQualityEnhancer:
             variation_amount: Amount of variation (0-1)
             seed: Seed for the timing drift and gain curve. Use the same seed
                 for every channel of a file to keep the stereo image stable.
+            drift_amount: Maximum speed deviation of the timing drift. 0 turns
+                the drift off. Default: the same as variation_amount.
             
         Returns:
             Enhanced audio. The level is not normalised here. The caller
@@ -708,7 +711,9 @@ class AudioQualityEnhancer:
         rng = np.random.default_rng(seed + 1)
 
         # 1. Micro-timing variations: one smooth, continuous drift
-        result = smooth_time_warp(audio, sr, variation_amount, seed=seed)
+        if drift_amount is None:
+            drift_amount = variation_amount
+        result = smooth_time_warp(audio, sr, drift_amount, seed=seed)
         
         # 2. Dynamic micro-variations
         # Slowly varying gain curve: one control point per ~20 ms
